@@ -1,0 +1,84 @@
+ams_test_rfid_readers:
+  alias: AMS – Test RFID readers
+  description: 'Opens a scan window on each reader, waits for the board''s webhook, and shows the result as a notification. Needs HA_HOST set in the ESP32''s secrets.h. Refuses to run while the ams-rfid service is scanning a tray; avoid inserting spools during the test. NO TAG does not prove a reader works: put a tag on it for a real test.'
+  icon: mdi:nfc-search-variant
+  mode: single
+  fields:
+    reader:
+      name: Reader
+      description: Which reader to test. Default is both, one after the other.
+      required: false
+      default: both
+      selector:
+        select:
+          options:
+          - label: Both
+            value: both
+          - label: Reader A (trays 1 & 2)
+            value: A
+          - label: Reader B (trays 3 & 4)
+            value: B
+  variables:
+    readers: '{{ [''A'', ''B''] if (reader | default(''both'')) == ''both'' else [reader] }}'
+  sequence:
+  - repeat:
+      for_each: '{{ readers }}'
+      sequence:
+      - alias: Never open a test window during a real tray scan
+        if:
+        - condition: not
+          conditions:
+          - condition: state
+            entity_id: sensor.filaments_ams_rfid_active_scan
+            state:
+            - none
+            - unknown
+            - unavailable
+        then:
+        - action: notify.persistent_notification
+          data:
+            title: RFID test aborted
+            message: 'The service is scanning tray {{ states(''sensor.filaments_ams_rfid_active_scan'') }}. Wait for it to finish and run the test again.'
+            data:
+              notification_id: ams_test_rfid_abort
+        - stop: A real tray scan is active
+      - alias: Wait for the webhook and open the scan window at the same time
+        parallel:
+        - sequence:
+          - alias: Wait for the board's reply (5 s scan window plus margin)
+            wait_for_trigger:
+            - trigger: webhook
+              webhook_id: arduino_rfid_scanned
+              allowed_methods:
+              - POST
+              local_only: true
+            timeout:
+              seconds: 10
+            continue_on_timeout: true
+          - variables:
+              expected_id: '{{ 1 if repeat.item == ''A'' else 2 }}'
+              result: '{% if not wait.trigger %}NO RESPONSE: no webhook from the board within 10 s. Check that it is online and read its web log.{% elif (wait.trigger.json.reader_id | int(0)) != expected_id %}WRONG READER: got reader_id {{ wait.trigger.json.reader_id }} with payload {{ wait.trigger.json.tag_uid }}.{% elif wait.trigger.json.tag_uid == ''TIMEOUT'' %}NO TAG: the 5 s window closed with no read. Put a tag on the reader and test again.{% else %}OK: read tag {{ wait.trigger.json.tag_uid }}.{% endif %}'
+          - action: notify.persistent_notification
+            data:
+              title: 'RFID test: Reader {{ repeat.item }}'
+              message: '{{ result }}'
+              data:
+                notification_id: ams_test_rfid_{{ repeat.item | lower }}
+        - alias: Open the scan window
+          choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item == ''A'' }}'
+            sequence:
+            - action: rest_command.arduino_rfid_open_scan_window
+              data:
+                ignore_uid: ''
+              continue_on_error: true
+          - conditions:
+            - condition: template
+              value_template: '{{ repeat.item == ''B'' }}'
+            sequence:
+            - action: rest_command.arduino_rfid_open_scan_window_b
+              data:
+                ignore_uid: ''
+              continue_on_error: true

@@ -1,5 +1,5 @@
 /*
-  AMS Dual RFID Reader → Home Assistant
+  AMS Dual RFID Reader → Home Assistant (v1) and/or ams-rfid service (v2)
   ──────────────────────────────────────
   Hardware : ESP32
              Reader A (Trays 1 & 2) → MFRC522   via SPI  CS=GPIO5
@@ -13,21 +13,20 @@
 #include <HTTPClient.h>
 #include <WebServer.h>
 #include <ArduinoOTA.h> // NEW: Added for OTA Updates
+#include "secrets.h"     // Wi-Fi, HA and service credentials, not in source control
 
 // ── Pin config ────────────────────────────────────────────────
 #define MFRC522_CS   5
 #define MFRC522_RST  22
 #define PN532_CS     15
 
-// ── WiFi + Home Assistant credentials ─────────────────────────
+// ── Credentials ───────────────────────────────────────────────
 // Copy secrets.example.h to secrets.h and fill in your own values.
 // secrets.h is git-ignored so credentials never reach the repo.
-#include "secrets.h"
-
-const char* WEBHOOK_ID = "arduino_rfid_scanned";
 
 // ── Scan window ───────────────────────────────────────────────
 const unsigned long SCAN_WINDOW_MS = 5000;
+const uint16_t SERVICE_TIMEOUT_MS = 1500;  // a dead service must not hold up the board
 const uint16_t PN532_POLL_MS = 150;
 
 // ── Reader instances ──────────────────────────────────────────
@@ -101,6 +100,7 @@ String pn532UidStr(uint8_t *uid, uint8_t len) {
 // POST tag UID to HA webhook
 // ─────────────────────────────────────────────────────────────
 void postTagToHA(const String &uid, int readerId) {
+  if (strlen(HA_HOST) == 0) return;  // not used in this setup
   if (WiFi.status() != WL_CONNECTED) {
     webLogln("[HTTP] WiFi not connected — skipping POST");
     return;
@@ -120,6 +120,33 @@ void postTagToHA(const String &uid, int readerId) {
   int code = http.POST(body);
   webLogln("[HTTP] Response: " + String(code));
   http.end();
+}
+
+// ─────────────────────────────────────────────────────────────
+// POST the same result to the ams-rfid service, bounded by a short timeout
+// ─────────────────────────────────────────────────────────────
+void postTagToService(const String &uid, int readerId) {
+  if (strlen(AMS_RFID_URL) == 0) return;  // not used in this setup
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  String body = "{\"tag_uid\":\"" + uid + "\",\"reader_id\":" + String(readerId) + "}";
+
+  HTTPClient http;
+  http.setConnectTimeout(SERVICE_TIMEOUT_MS);
+  http.setTimeout(SERVICE_TIMEOUT_MS);
+  http.begin(AMS_RFID_URL);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Authorization", String("Bearer ") + AMS_RFID_TOKEN);
+
+  int code = http.POST(body);
+  webLogln("[HTTP] Service response: " + String(code));
+  http.end();
+}
+
+// HA first, so nothing about the service can delay or break the HA POST.
+void postScanResult(const String &uid, int readerId) {
+  postTagToHA(uid, readerId);
+  postTagToService(uid, readerId);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -158,7 +185,7 @@ void handleStatus() {
                       : activeReader == 2 ? "B"
                       : "none";
   unsigned long elapsed = activeReader ? (millis() - scanStart) : 0;
-  String json = "{\"scanning\":"  + String(activeReader ? "true" : "false") +
+  String json = "{\"fw\":\"v3\",\"scanning\":"  + String(activeReader ? "true" : "false") +
                 ",\"reader\":\""  + rdr + "\"" +
                 ",\"elapsed_ms\":" + String(elapsed) + "}";
   server.send(200, "application/json", json);
@@ -477,7 +504,7 @@ void loop() {
 
   if (millis() - scanStart > SCAN_WINDOW_MS) {
     webLogln("[SCAN] Window expired — no valid tag read. Notifying HA...");
-    postTagToHA("TIMEOUT", activeReader);
+    postScanResult("TIMEOUT", activeReader);
     activeReader = 0;
     return;
   }
@@ -496,7 +523,7 @@ void loop() {
         mfrc522.PICC_HaltA();
         mfrc522.PCD_StopCrypto1();
 
-        postTagToHA(uid, 1);
+        postScanResult(uid, 1);
         activeReader = 0;     
       }
     }
@@ -518,7 +545,7 @@ void loop() {
          // Silently loop again until the scan window expires or a new tag is found
       } else {
         webLogln("[RFID B] Tag read: " + uidStr);
-        postTagToHA(uidStr, 2);
+        postScanResult(uidStr, 2);
         activeReader = 0;     
       }
     }

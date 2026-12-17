@@ -1,0 +1,30 @@
+# Copy to /etc/ams-rfid/config.toml.
+
+# "shadow" logs what it would do and writes nothing. "active" assigns spools,
+# opens scan windows and rotates spools, using BAMBUDDY_WRITE_KEY.
+mode = "shadow"
+
+printer_id = 1                          # the printer's ID in Bambuddy
+printer_serial = "YOUR_PRINTER_SERIAL"
+max_retries = 3                         # rotations before giving up on a tag
+
+bambuddy_url = "http://127.0.0.1:8000/api/v1"
+esp32_url = "http://YOUR_ESP32_IP"
+
+# The broker that Bambuddy publishes to (Bambuddy's MQTT settings), and its topic prefix.
+mqtt_host = "127.0.0.1"
+mqtt_port = 1883
+mqtt_prefix = "bambuddy"
+
+# Home Assistant's broker, for the dashboard entities and alerts. Tray tracking doesn't
+# depend on it. Only used if HA_MQTT_USER and HA_MQTT_PASSWORD are set.
+ha_mqtt_host = "YOUR_HOME_ASSISTANT_IP"
+ha_mqtt_port = 1883
+
+# Optional, shadow mode only: compare with a version 1 setup that is running.
+# old_assignments_url = "http://YOUR_OTHER_BAMBUDDY_IP:8000/api/v1/spoolman/inventory/slot-assignments/all"
+
+listen_host = "0.0.0.0"
+listen_port = 8090
+state_db = "/var/lib/ams-rfid/state.db"
+tag_map = "/var/lib/ams-rfid/tag_map.json"

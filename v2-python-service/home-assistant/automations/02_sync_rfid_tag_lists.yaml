@@ -1,0 +1,25 @@
+alias: AMS – Sync RFID tag lists
+description: Copies the tag lists that the ams-rfid service publishes (attribute `options`) into the input_select helpers that the register and delete forms pick from. Keeps the current list if the service is offline.
+triggers:
+- trigger: state
+  entity_id:
+  - sensor.filaments_ams_rfid_recent_tags
+  - sensor.filaments_ams_rfid_registered_tags
+  attribute: options
+- trigger: homeassistant
+  event: start
+actions:
+- alias: Tags read recently
+  action: input_select.set_options
+  target:
+    entity_id: input_select.filaments_rfid_recent_tags
+  data:
+    options: '{{ state_attr(''sensor.filaments_ams_rfid_recent_tags'', ''options'') or state_attr(''input_select.filaments_rfid_recent_tags'', ''options'') }}'
+- alias: Tags registered
+  action: input_select.set_options
+  target:
+    entity_id: input_select.filaments_rfid_registered_tags
+  data:
+    options: '{{ state_attr(''sensor.filaments_ams_rfid_registered_tags'', ''options'') or state_attr(''input_select.filaments_rfid_registered_tags'', ''options'') }}'
+mode: queued
+max: 5

@@ -1,0 +1,41 @@
+ams_rfid_delete_tag:
+  alias: AMS – Delete RFID tag
+  description: Removes one registered RFID tag, e.g. a typo, from the ams-rfid service. The spool keeps its other tag and its tray assignment.
+  icon: mdi:tag-remove
+  mode: single
+  fields:
+    tag_pick:
+      name: Tag
+      description: Pick a registered tag (each with its spool), or type its UID in any format.
+      required: true
+      selector:
+        state:
+          entity_id: input_select.filaments_rfid_registered_tags
+          hide_states:
+          - unknown
+          - unavailable
+          - none
+  variables:
+    uid: '{% set picked = (tag_pick | default('''', true) | string | trim).split('' '')[0] %}{% set raw = ('''' if picked == ''none'' else picked) | replace(''-'','''') | replace('':'','''') | upper %}{{ (raw ~ ''0000000000000000'')[:16] if raw else '''' }}'
+  sequence:
+  - alias: Stop if no tag was picked or typed
+    if:
+    - condition: template
+      value_template: '{{ uid | length != 16 }}'
+    then:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: AMS RFID
+        message: 'Nothing deleted: pick or type a tag first.'
+    - stop: No tag given
+  - alias: Delete it on the ams-rfid service
+    action: rest_command.ams_rfid_delete_tag
+    data:
+      tag_uid: '{{ uid }}'
+    response_variable: ams_rfid_reply
+    continue_on_error: true
+  - alias: Report the result
+    action: notify.mobile_app_YOUR_PHONE
+    data:
+      title: AMS RFID
+      message: '{% if ams_rfid_reply is defined and ams_rfid_reply.status == 200 %}Tag {{ uid }} deleted from spool {{ ams_rfid_reply.content.spool_id }}.{% if ams_rfid_reply.content.tags %} It keeps {{ ams_rfid_reply.content.tags | join('', '') }}.{% else %} It has no tag now.{% endif %}{% elif ams_rfid_reply is defined and ams_rfid_reply.content is mapping %}Tag {{ uid }}: {{ ams_rfid_reply.content.get(''error'', ''status '' ~ ams_rfid_reply.status) }}.{% else %}Tag {{ uid }} wasn''t deleted: the service isn''t answering.{% endif %}'

@@ -3,3 +3,9 @@ secrets.yaml
 .vscode/
 build/
 *.bin
+__pycache__/
+*.pyc
+*.env
+!*.example.env
+config.toml
+*.db

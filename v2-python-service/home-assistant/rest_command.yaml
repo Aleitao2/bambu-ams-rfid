@@ -1,0 +1,32 @@
+# Replace YOUR_SERVICE_IP with the machine running ams-rfid, and YOUR_ESP32_IP with the reader.
+
+# Registers one or two tags on a spool. They replace the spool's old tags.
+ams_rfid_register:
+  url: "http://YOUR_SERVICE_IP:8090/tags"
+  method: POST
+  headers:
+    Authorization: !secret ams_rfid_bearer
+  content_type: "application/json"
+  timeout: 5
+  payload: '{"spool_id": {{ spool_id | int }}, "tag_uid": "{{ tag_uid }}", "tag_uid_2": "{{ tag_uid_2 | default('''') }}", "friendly_name": {{ friendly_name | to_json }}}'
+
+# Deletes one registered tag.
+ams_rfid_delete_tag:
+  url: "http://YOUR_SERVICE_IP:8090/tags/delete"
+  method: POST
+  headers:
+    Authorization: !secret ams_rfid_bearer
+  content_type: "application/json"
+  timeout: 5
+  payload: '{"tag_uid": "{{ tag_uid }}"}'
+
+# Scan windows, used only by the reader test script.
+arduino_rfid_open_scan_window:
+  url: "http://YOUR_ESP32_IP/scan?reader=A&ignore={{ ignore_uid | default('') }}"
+  method: GET
+  timeout: 5
+
+arduino_rfid_open_scan_window_b:
+  url: "http://YOUR_ESP32_IP/scan?reader=B&ignore={{ ignore_uid | default('') }}"
+  method: GET
+  timeout: 5

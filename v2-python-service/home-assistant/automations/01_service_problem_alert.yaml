@@ -1,0 +1,40 @@
+alias: AMS – Service problem alert
+description: Sends a push when the ams-rfid service reports a problem on the retained MQTT topic ams_rfid/problem/event, skipping an id it already sent, or when the service has been offline for 5 minutes.
+triggers:
+- trigger: mqtt
+  topic: ams_rfid/problem/event
+  id: problem
+- trigger: state
+  entity_id: sensor.filaments_ams_rfid_last_problem
+  to: unavailable
+  for:
+    minutes: 5
+  id: service_down
+conditions: []
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id: problem
+    - condition: template
+      value_template: '{{ trigger.payload_json.id | default(trigger.payload_json.at) != states(''input_text.ams_rfid_last_alert_id'') }}'
+    sequence:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: AMS RFID
+        message: '{{ trigger.payload_json.message }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.ams_rfid_last_alert_id
+      data:
+        value: '{{ trigger.payload_json.id | default(trigger.payload_json.at) }}'
+  - conditions:
+    - condition: trigger
+      id: service_down
+    sequence:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: AMS RFID
+        message: The ams-rfid service has been offline for 5 minutes, so tray tracking isn't running.
+mode: queued
+max: 10

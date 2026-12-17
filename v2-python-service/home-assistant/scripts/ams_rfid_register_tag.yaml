@@ -1,0 +1,73 @@
+ams_rfid_register_tag:
+  alias: AMS – Register RFID tag
+  description: Registers one or two RFID tags on a Bambuddy spool, through the ams-rfid service.
+  icon: mdi:tag-plus
+  mode: single
+  fields:
+    spool_id:
+      name: Spool ID
+      description: The spool's ID in Bambuddy's inventory (e.g. 5)
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 9999
+          mode: box
+    tag_pick:
+      name: Tag 1
+      description: Pick a tag the reader saw recently, or type its UID in any format (e.g. 04-33-96-91-C9-2A-81). Insert the spool or run the reader test to add a new tag to the list.
+      required: true
+      selector:
+        state:
+          entity_id: input_select.filaments_rfid_recent_tags
+          hide_states:
+          - unknown
+          - unavailable
+          - none
+    tag_pick_2:
+      name: Tag 2 (optional)
+      description: The tag on the spool's other side, so it reads in either direction. The tags given here replace the spool's old tags, and a reused tag leaves its old spool.
+      required: false
+      selector:
+        state:
+          entity_id: input_select.filaments_rfid_recent_tags
+          hide_states:
+          - unknown
+          - unavailable
+          - none
+    friendly_name:
+      name: Friendly name (optional)
+      description: Human-readable label (e.g. "ABS Black"). Defaults to "Spool <N>".
+      required: false
+      selector:
+        text: null
+  variables:
+    uid: '{% set picked = (tag_pick | default('''', true) | string | trim).split('' '')[0] %}{% set raw = ('''' if picked == ''none'' else picked) | replace(''-'','''') | replace('':'','''') | upper %}{{ (raw ~ ''0000000000000000'')[:16] if raw else '''' }}'
+    uid2: '{% set picked = (tag_pick_2 | default('''', true) | string | trim).split('' '')[0] %}{% set raw = ('''' if picked == ''none'' else picked) | replace(''-'','''') | replace('':'','''') | upper %}{{ (raw ~ ''0000000000000000'')[:16] if raw else '''' }}'
+    label: '{{ friendly_name | default("Spool " ~ spool_id, true) }}'
+    uids_text: '{{ uid ~ ((" + " ~ uid2) if uid2 and uid2 != uid else "") }}'
+  sequence:
+  - alias: Stop if no tag was picked or typed
+    if:
+    - condition: template
+      value_template: '{{ uid == '''' }}'
+    then:
+    - action: notify.mobile_app_YOUR_PHONE
+      data:
+        title: AMS RFID
+        message: 'Spool {{ spool_id }} wasn''t registered: pick or type a tag first.'
+    - stop: No tag given
+  - alias: Send the tag(s) to the ams-rfid service
+    action: rest_command.ams_rfid_register
+    data:
+      spool_id: '{{ spool_id | int }}'
+      tag_uid: '{{ uid }}'
+      tag_uid_2: '{{ uid2 }}'
+      friendly_name: '{{ label }}'
+    response_variable: ams_rfid_reply
+    continue_on_error: true
+  - alias: Report the result
+    action: notify.mobile_app_YOUR_PHONE
+    data:
+      title: AMS RFID
+      message: '{% if ams_rfid_reply is defined and ams_rfid_reply.status == 200 %}Tag {{ uids_text }} registered on spool {{ spool_id }}.{% elif ams_rfid_reply is defined and ams_rfid_reply.content is mapping %}Tag {{ uids_text }} wasn''t saved: {{ ams_rfid_reply.content.get(''error'', ''status '' ~ ams_rfid_reply.status) }}.{% elif ams_rfid_reply is defined %}Tag {{ uids_text }} wasn''t saved: status {{ ams_rfid_reply.status }}.{% else %}Tag {{ uids_text }} wasn''t saved: the service isn''t answering.{% endif %}'

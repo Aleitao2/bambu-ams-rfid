@@ -1,0 +1,22 @@
+[Unit]
+Description=AMS RFID tray tracking
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ams-rfid
+WorkingDirectory=/opt/ams-rfid
+EnvironmentFile=/etc/ams-rfid/ams-rfid.env
+ExecStart=/opt/ams-rfid/venv/bin/python -m ams_rfid.app
+Restart=on-failure
+RestartSec=5
+StateDirectory=ams-rfid
+MemoryMax=128M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
