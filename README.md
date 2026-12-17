@@ -55,14 +55,10 @@ through its 8-pin connector (`J74`).
 | 2 | MISO | GPIO 19 |
 | 3 | MOSI | GPIO 23 |
 | 4 | SCK | GPIO 18 |
-| 5 | CS (NSS) or RST *(see note)* | GPIO 5 (CS) / GPIO 22 (RST) |
-| 6 | CS (NSS) or RST *(see note)* | GPIO 5 (CS) / GPIO 22 (RST) |
+| 5 | CS (NSS) | GPIO 5 |
+| 6 | RST (NRSTPD) | GPIO 22 |
 | 7 | Antenna GND | — |
 | 8 | VCC 3.3 V | 3V3 |
-
-> **Note on pins 5 & 6:** the firmware uses exactly two control lines besides SPI: **CS = GPIO 5**
-> and **RST = GPIO 22**. These are the two lines on pins 5 and 6, but which pin is which still has to be
-> confirmed with a continuity test to the FM17580's NSS and NRSTPD pins.
 
 ### Reader B: PN532 (trays 3 & 4)
 The second AMS RFID board was damaged during testing, so trays 3–4 use a **PN532** module in SPI mode
@@ -76,8 +72,8 @@ both chips and outputs the same UID format from each.
 | SCK | 18 | J74 pin 4 | SCK |
 | MISO | 19 | J74 pin 2 | MISO |
 | MOSI | 23 | J74 pin 3 | MOSI |
-| CS | 5 / 15 | J74 pin 5/6 | SS |
-| RST | 22 | J74 pin 5/6 | — |
+| CS | 5 (A) / 15 (B) | J74 pin 5 | SS |
+| RST | 22 | J74 pin 6 | — |
 
 ## ESP32 AMS reader: features
 - Two different RFID chips (FM17580/MFRC522 + PN532) sharing one SPI bus with independent chip-selects
